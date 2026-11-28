@@ -1,6 +1,13 @@
 <!-- kOA Doc Server · Docs IA · lot 02 · rédaction dérivée d’une capture, à valider par le propriétaire -->
 # Navigation IA — Kristal-Authoring-Kit
 
+<!-- kOA-multilingual-resume-20261128:begin -->
+## Multilingual production — resume first (2026-11-28)
+
+Read the [dated production resume guide](REPRISE_PRODUCTION_MULTILINGUE_2026-11-28.md) **before any language or article work**. It records the native entry points, Spek registry-first workflow, Agriculture FR/EN private evidence and remaining gaps. Older status notes are historical; current owner contracts prevail. Reuse before developing; verify the actual gap. No automatic admission, activation or publication.
+<!-- kOA-multilingual-resume-20261128:end -->
+
+
 **Rôle observé :** Atelier local de construction, validation et empaquetage des états Kristal, avec profils v9/v10 préservés et v11 en option.
 
 **Autorité :** Le propriétaire du Kristal autorise son état; le Kit construit mais ne publie ni n'active sur l'hôte.

@@ -1,5 +1,12 @@
 # Agent and contributor instructions — Kristal Local Kit
 
+<!-- kOA-multilingual-resume-20261128:begin -->
+## Multilingual production — resume first (2026-11-28)
+
+Read the [dated production resume guide](docs/ai/REPRISE_PRODUCTION_MULTILINGUE_2026-11-28.md) **before any language or article work**. It records the native entry points, Spek registry-first workflow, Agriculture FR/EN private evidence and remaining gaps. Older status notes are historical; current owner contracts prevail. Reuse before developing; verify the actual gap. No automatic admission, activation or publication.
+<!-- kOA-multilingual-resume-20261128:end -->
+
+
 This repository is the **local authoring and semantic-build owner**, not the hosted publication authority. Follow the pinned Kristal Framework contracts; do not redefine Logical/State Commitments or reclassify derived AI/hosting files as canon.
 
 1. Preserve every v9 semantic identity and commitment unless an authorized domain change explicitly requires otherwise.
