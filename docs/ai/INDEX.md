@@ -47,3 +47,9 @@ Read the [dated production resume guide](REPRISE_PRODUCTION_MULTILINGUE_2026-11-
 
 - [`AI_CONTEXT.md`](AI_CONTEXT.md) — workflow et frontières de confiance propres au dépôt.
 - `PROFIL_INGENIERIE.md` — facultatif, mesuré par RepoSurveyor sur le checkout local avec confirmation.
+
+<!-- operations-documentary-03-20261211:begin -->
+## Organisation-operations — candidate review route (2026-12-11)
+
+Read [03_SHAPE_DISCOVERY.md](../03_SHAPE_DISCOVERY.md). Use the pinned authoring path and independent qualification; never treat a backup as semantic source by default. This is a documentary design, not an adopted contract or new qualified capability.
+<!-- operations-documentary-03-20261211:end -->

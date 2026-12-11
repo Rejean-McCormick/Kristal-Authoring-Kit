@@ -53,3 +53,11 @@ If converting an object into a simple graph or assertion list loses important in
 ## Anti-overmodeling test
 
 If a proposed abstraction creates more unverifiable commitments than it resolves, keep the structure simpler. A candidate pattern is not itself a new Framework Logical Contract.
+
+<!-- operations-documentary-03-20261211:begin -->
+## Organisation-operations — candidate authoring route (2026-12-11)
+
+For an organizational/work or civic governance export, use the existing shape probes to preserve multiplex roles, case relations, procedure graphs, temporal events and state observations; do not flatten durable process state to an assertion list. The Arketype candidate describes usage, not a Framework contract. Orgo and Konnaxion remain separate owners and independently scoped workspaces. The source owner selects and authorizes the immutable input before authoring. Never use a live database, secrets or a backup containing private content as an automatic semantic-ingestion source.
+
+Before implementing, pin the actual adopted Framework and domain contract; use only synthetic fixtures and the matching existing Kit validation/build route. Validate required IDs, provenance, order, scope and missing coverage without guessing unknown data. A referenced recovery artifact is opaque to semantic authoring unless an explicit adopted logical contract authorizes a lossless materialization. No parsing arbitrary dumps into facts, no implicit upload, remote fetch, migration or registry admission. The existing v11 canonical writer/recovery rules apply only where that version is adopted; they do not make an application database checkpoint atomic. See [toolchain roles](19_TOOLCHAIN_ROLES.md) and [transaction recovery](30_V11_TRANSACTION_RECOVERY.md). Future tests must demonstrate deterministic scoped outputs, rejected cross-owner references, incomplete input and failed registration; qualification of business recovery remains with the application owner.
+<!-- operations-documentary-03-20261211:end -->
