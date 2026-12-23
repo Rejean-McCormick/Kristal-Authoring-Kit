@@ -11,6 +11,7 @@ from scripts.qualify_framework_v11 import QualificationError
 ROOT=Path(__file__).resolve().parents[1]
 FW=Path(os.environ.get('KRISTAL_FRAMEWORK_ROOT','/missing-fw'))
 DIK=Path(os.environ.get('BRANCH02_DIK_ROOT','/missing-dik'))
+COMPARISON=os.environ.get('BRANCH02_DIK_COMPARISON_VERSION','1.0.0a7')
 
 class Branch02ReadOnlyInteropTests(unittest.TestCase):
     @unittest.skipUnless(FW.is_dir(),'Actual Framework snapshot required')
@@ -23,8 +24,11 @@ class Branch02ReadOnlyInteropTests(unittest.TestCase):
         self.assertEqual([f.read_bytes() for f in sources],original)
 
     @unittest.skipUnless(FW.is_dir() and DIK.is_dir(),'Actual Framework and diK snapshots required')
-    def test_real_dik_alpha7_schema_parity_is_a_limited_claim(self):
-        report=check(FW,DIK)
+    def test_real_dik_selected_schema_parity_is_a_limited_claim(self):
+        report=check(FW, DIK, comparison_version=COMPARISON)
+        self.assertEqual(report['diK']['schema_comparison_version'], COMPARISON)
+        self.assertFalse(report['approved_to_publish'])
+        self.assertFalse(report['approved_to_activate'])
         self.assertEqual(report['diK']['v11_schema_count'],11)
         self.assertIn('not_inferred',report['diK']['draft3_to_draft4_semantic_compatibility'])
 
@@ -37,7 +41,39 @@ class Branch02ReadOnlyInteropTests(unittest.TestCase):
             f=dst/'src/dik/_framework/schemas/v11/kristal-semantic-graph.schema.json'
             f.write_bytes(f.read_bytes()+b' ')
             with self.assertRaisesRegex(QualificationError,'schema drift'):
-                verify_dik_source(FW,dst)
+                verify_dik_source(FW, dst, comparison_version=COMPARISON)
+
+    def test_explicit_comparison_does_not_change_default_or_accept_other_builds(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dik = root / 'dik'
+            external = dik / 'src/dik/_framework/schemas/v11'
+            canonical = root / 'schemas/v11'
+            for folder in (external, canonical):
+                folder.mkdir(parents=True)
+                for i in range(11):
+                    (folder / f'{i}.schema.json').write_text('{}', encoding='utf-8')
+            pyproject = dik / 'pyproject.toml'
+            def select(version, name='dik-kristal'):
+                pyproject.write_text(f'# version = "1.0.0a7"\n[project]\nname="{name}"\nversion="{version}"\n',
+                                     encoding='utf-8')
+            select("1.0.0a7")
+            self.assertEqual(verify_dik_source(root, dik)['dik_source'], 'explicit-local-alpha.7')
+            select("1.0.0a16")
+            with self.assertRaisesRegex(QualificationError, "requires exactly"):
+                verify_dik_source(root, dik)
+            result = verify_dik_source(root, dik, comparison_version='1.0.0a16')
+            self.assertEqual(result['dik_source'], 'explicit-local-alpha.16')
+            select("1.0.0a16", "other")
+            with self.assertRaisesRegex(QualificationError, 'identity'):
+                verify_dik_source(root, dik, comparison_version='1.0.0a16')
+            select("1.0.0a17")
+            with self.assertRaisesRegex(QualificationError, 'Unsupported'):
+                verify_dik_source(root, dik, comparison_version='1.0.0a17')
+            select("1.0.0a16")
+            (external / '1.schema.json').unlink()
+            with self.assertRaisesRegex(QualificationError, 'inventory drift'):
+                verify_dik_source(root, dik, comparison_version='1.0.0a16')
 
     def test_invalid_dik_root_is_denied(self):
         with tempfile.TemporaryDirectory() as td:

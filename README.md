@@ -172,3 +172,19 @@ See [diK exchange](docs/29_DIK_CATALOG_PROMOTION.md) and [recovery](docs/30_V11_
 ## Branch 02 final-system alignment (2026-11-09)
 
 See [the English functional handoff and qualification limits](docs/31_BRANCH02_FINAL_SYSTEM_HANDOFF.md). This is an additive, owner-scoped alignment; no canonical state, public release or production deployment is implied.
+
+### Explicit schema comparison and v9 activation checks
+
+The local Branch 02 schema comparison defaults to the historical diK version
+`1.0.0a7`. For the current source tree, select exactly `1.0.0a16` with
+`python scripts/check_branch02_interop.py --framework ../Kristal-Framework --dik ../diK --dik-comparison-version 1.0.0a16`.
+With the test roots already set, use `BRANCH02_DIK_COMPARISON_VERSION=1.0.0a16`
+for the corresponding unittest run. Check the project identity, exact version,
+eleven schema names and all eleven byte comparisons in this local scope.
+The Framework pin and registration rules still apply. Schema parity cannot
+authorize a release or establish semantic compatibility.
+
+For v9, the activation pointer is flushed and synced on its writable handle
+before replacement. A failed sync leaves the previous pointer in place.
+The tests check first activation, sequence increments and an injected sync
+failure on a disposable workspace. Repeat these tests on native Windows.

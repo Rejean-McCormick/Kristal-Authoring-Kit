@@ -282,11 +282,15 @@ def read_json(path: Path):
         return json.load(f)
 
 
-def write_json(path: Path, obj) -> None:
+def write_json(path: Path, obj, *, sync: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as f:
         json.dump(obj, f, ensure_ascii=False, indent=2, sort_keys=False)
         f.write("\n")
+        if sync:
+            # Windows needs a writable descriptor for os.fsync.
+            f.flush()
+            os.fsync(f.fileno())
 
 
 def slugify(value: str) -> str:
@@ -3133,8 +3137,7 @@ def cmd_activate_v9(args):
             activation["expected_previous"] = previous["active_state"]
         tmp = pointer.with_name(pointer.name + f".tmp-{os.getpid()}")
         try:
-            write_json(tmp, activation)
-            with tmp.open("rb") as f: os.fsync(f.fileno())
+            write_json(tmp, activation, sync=True)
             os.replace(tmp, pointer)
         finally:
             if tmp.exists(): tmp.unlink()

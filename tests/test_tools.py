@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 import zipfile
 
 KIT = Path(__file__).resolve().parents[1]
@@ -282,13 +284,49 @@ class ToolTests(unittest.TestCase):
         self.init(); self.add_json_artifact(); self.assertEqual(self.run_cli("build-v9", self.ws).returncode, 0)
         self.assertEqual(self.run_cli("publish-v9", self.ws).returncode, 0)
         self.assertFalse((self.ws / "release/v9/channels/current.activation.json").exists())
-        self.assertEqual(self.run_cli("activate-v9", self.ws, "--channel", "current").returncode, 0)
+        result = self.run_cli("activate-v9", self.ws, "--channel", "current")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         act = json.loads((self.ws / "release/v9/channels/current.activation.json").read_text())
         self.assertEqual(act["sequence"], 1)
-        self.assertEqual(self.run_cli("activate-v9", self.ws, "--channel", "current").returncode, 0)
+        result = self.run_cli("activate-v9", self.ws, "--channel", "current")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         act2 = json.loads((self.ws / "release/v9/channels/current.activation.json").read_text())
         self.assertEqual(act2["sequence"], 2)
         self.assertIn("expected_previous", act2)
+
+    def test_activation_sync_requires_writable_file_and_preserves_last_pointer_on_failure(self):
+        self.init()
+        self.add_json_artifact()
+        for command in ('build-v9', 'publish-v9', 'activate-v9'):
+            result = self.run_cli(command, self.ws, *(['--channel', 'current'] if command == 'activate-v9' else []))
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        pointer = self.ws / "release/v9/channels/current.activation.json"
+        previous = pointer.read_bytes()
+        calls = []
+        real_open = Path.open
+        real_fsync = kt.os.fsync
+        streams = []
+        def track_open(path, *args, **kwargs):
+            stream = real_open(path, *args, **kwargs)
+            if path.name.startswith(pointer.name + '.tmp-'):
+                streams.append(stream)
+            return stream
+        def fail_pointer_sync(fd):
+            if streams:
+                stream = streams[-1]
+                self.assertEqual(stream.fileno(), fd)
+                self.assertTrue(stream.writable())
+                self.assertGreater(kt.os.fstat(fd).st_size, 0)
+                calls.append(fd)
+                raise OSError('injected pointer sync failure')
+            return real_fsync(fd)
+        args = SimpleNamespace(path=self.ws, channel='current', digest=None)
+        with patch.object(Path, 'open', track_open), patch.object(kt.os, 'fsync', fail_pointer_sync):
+            with self.assertRaisesRegex(OSError, 'injected pointer sync failure'):
+                kt.cmd_activate_v9(args)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(pointer.read_bytes(), previous)
+        self.assertFalse(list(pointer.parent.glob(pointer.name + '.*')))
 
     def test_hash_manifest_and_pack_are_reproducible(self):
         self.init(); self.add_json_artifact(); self.assertEqual(self.run_cli("build-v9", self.ws).returncode, 0)
