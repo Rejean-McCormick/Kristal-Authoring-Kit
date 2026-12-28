@@ -37,3 +37,7 @@ This repository is the **local authoring and semantic-build owner**, not the hos
 15. See `docs/29_DIK_CATALOG_PROMOTION.md` and `docs/30_V11_TRANSACTION_RECOVERY.md` before changing these workflows.
 
 **Draft.3 validation status:** see `VALIDATION_V11_DRAFT3.md`. Focused tests do not certify a complete diK alpha.7 or Framework/Integration-Pack TCK run.
+
+## Documentary projection — 2026-12-28
+
+[docs/DOCUMENTARY_COMPANION_0_1.md](docs/DOCUMENTARY_COMPANION_0_1.md). Read the isolated private companion build contract before documentary work. No implicit registration, activation or publication.
