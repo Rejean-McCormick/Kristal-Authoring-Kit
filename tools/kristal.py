@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import zipfile
 
 KIT_VERSION = "4.0.0-draft.4"
@@ -2545,6 +2546,217 @@ def cmd_read_surface(args):
         raise SystemExit(1)
 
 
+PUBLICATION_CONTINUITY_FORMAT = "kristal.github-publication-continuity/1.0"
+_PRIVATE_READ_SURFACE_FORMAT = "kristal.github-private-read-surface/1.0"
+_SYNC_MANIFEST_FORMAT = "kristal.github-sync-manifest/1.0"
+_CONTINUITY_ENTRYPOINTS = {
+    GITHUB_READ_SURFACE_FORMAT: "AI_START_HERE.md",
+    _PRIVATE_READ_SURFACE_FORMAT: "README.md",
+}
+
+
+def _continuity_read_json(path: Path, *, expected: dict | None = None) -> dict:
+    """Read only an operator-supplied metadata document; never follow its locators."""
+    def unique_keys(pairs):
+        obj = {}
+        for k, v in pairs:
+            if k in obj:
+                raise ValueError("Duplicate JSON property in continuity input")
+            obj[k] = v
+        return obj
+
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 64 * 1024 * 1024:
+        raise ValueError("Continuity input must be an existing regular JSON file of at most 64 MiB")
+    data = path.read_bytes()
+    if expected is not None and (
+        len(data) != expected["size"] or "sha256:" + hashlib.sha256(data).hexdigest() != expected["sha256"]
+    ):
+        raise ValueError("Previous AI index bytes differ from its sync manifest inventory")
+    def reject_constant(value):
+        raise ValueError("Invalid JSON constant in continuity input: " + value)
+    obj = json.loads(data.decode("utf-8"), object_pairs_hook=unique_keys, parse_constant=reject_constant)
+    if not isinstance(obj, dict):
+        raise ValueError("Continuity input must be a JSON object")
+    return obj
+
+
+def _continuity_path(path) -> bool:
+    # Metadata comparison does not read these paths. Still reject traversal,
+    # Windows aliases, reserved devices, NTFS streams and control chars.
+    reserved = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+                *("COM" + str(i) for i in range(1, 10)), *("LPT" + str(i) for i in range(1, 10))}
+    return (
+        isinstance(path, str) and bool(path)
+        and not any(ch in path for ch in '\\:*?<>|"')
+        and not any(ord(ch) < 32 or ord(ch) == 127 for ch in path)
+        and all(part not in ("", ".", "..") and not part.endswith((" ", "."))
+                and part.casefold() != ".git" and part.split(".", 1)[0].upper() not in reserved
+                for part in path.split("/"))
+    )
+
+
+def _continuity_endpoint(document: dict, *, previous: bool, previous_ai_index: Path | None = None):
+    """Normalize exact manifest/read-surface inventory and verify its projection digest.
+
+    The previous document is an observed export supplied by the operator, not
+    proof that those bytes were committed to a host. Commit verification belongs
+    to Manager and the independent publication authorities.
+    """
+    profile = document.get("read_surface_format") if previous else document.get("format")
+    if profile not in _CONTINUITY_ENTRYPOINTS:
+        raise ValueError("Unsupported observed read-surface profile")
+    if previous:
+        if document.get("format") != _SYNC_MANIFEST_FORMAT:
+            raise ValueError("Previous input must be a GitHub sync manifest")
+        policy = document.get("policy")
+        if not isinstance(policy, dict) or any(policy.get(k) is not True for k in (
+            "derived_read_surface", "sync_is_not_publication", "activation_is_separate",
+            "materialization_blobs_are_not_implicitly_copied",
+        )):
+            raise ValueError("Previous manifest lacks the required read-surface policy")
+    elif document.get("ready") is not True or document.get("errors") != []:
+        raise ValueError("Local candidate read surface is not ready; rebuild/check it explicitly")
+
+    slug = document.get("slug")
+    state_ref = document.get("state_ref")
+    entrypoint = document.get("entrypoint")
+    commitment = document.get("state_logical_commitment")
+    surface_digest = document.get("surface_digest")
+    if not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", slug):
+        raise ValueError("Invalid observed Kristal slug")
+    if document.get("target_root") != "kristals/" + slug or entrypoint != _CONTINUITY_ENTRYPOINTS[profile]:
+        raise ValueError("Observed target root or entrypoint does not match profile")
+    if not isinstance(state_ref, str) or not state_ref:
+        raise ValueError("Missing observed state_ref")
+    if (not isinstance(commitment, dict) or set(commitment) != {"profile", "digest"}
+            or not isinstance(commitment.get("profile"), str) or not commitment["profile"]
+            or not isinstance(commitment.get("digest"), str) or not SHA256_ID.fullmatch(commitment["digest"])):
+        raise ValueError("Invalid observed state Logical Commitment")
+    if not isinstance(surface_digest, str) or not SHA256_ID.fullmatch(surface_digest):
+        raise ValueError("Invalid observed surface digest")
+
+    entries = document.get("files")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("Observed file inventory is absent or empty")
+    files = {}
+    folded = set()
+    for item in entries:
+        if not isinstance(item, dict):
+            raise ValueError("Invalid observed file entry")
+        path = item.get("path")
+        role = item.get("role")
+        size = item.get("size")
+        digest = item.get("sha256")
+        alias = unicodedata.normalize("NFC", path).casefold() if isinstance(path, str) else ""
+        if (not _continuity_path(path) or alias == ".kristal/sync-manifest.json"
+                or alias in folded or any(a.startswith(alias + "/") or alias.startswith(a + "/") for a in folded)
+                or not isinstance(role, str) or not role
+                or type(size) is not int or size < 0 or not isinstance(digest, str) or not SHA256_ID.fullmatch(digest)):
+            raise ValueError("Malformed, unsafe, or duplicate/case-colliding observed file entry")
+        if previous and set(item) != {"path", "role", "size", "sha256"}:
+            raise ValueError("Unexpected property in previous sync manifest file entry")
+        folded.add(alias)
+        files[path] = {"path": path, "role": role, "size": size, "sha256": digest}
+    if (type(document.get("file_count")) is not int or document["file_count"] != len(files)
+            or type(document.get("total_bytes")) is not int
+            or document["total_bytes"] != sum(f["size"] for f in files.values())):
+        raise ValueError("Observed file count or total bytes do not match inventory")
+    limited = profile == _PRIVATE_READ_SURFACE_FORMAT
+    if limited:
+        if entrypoint not in files or sum(f["role"] == "state_snapshot" for f in files.values()) != 1:
+            raise ValueError("Private limited surface lacks its README or exact state descriptor")
+        if any(p.startswith(("ai/", "AI_")) for p in files):
+            raise ValueError("Private limited surface contains full AI-profile paths")
+    elif not {"AI_START_HERE.md", "AI_MANIFEST.json", "ai/INDEX.json", "state/state-snapshot.json"} <= set(files):
+        raise ValueError("Full AI surface inventory lacks mandatory files")
+
+    count = document.get("materialization_object_count")
+    if type(count) is not int or count < 0 or (limited and count != 0):
+        raise ValueError("Invalid observed materialization object count")
+    if previous:
+        if previous_ai_index is not None:
+            if limited:
+                raise ValueError("Private limited surface cannot supply an AI index")
+            prior_index = _continuity_read_json(previous_ai_index, expected=files["ai/INDEX.json"])
+            if (prior_index.get("format") != AI_INDEX_FORMAT
+                    or prior_index.get("state_ref") != state_ref
+                    or prior_index.get("state_logical_commitment") != commitment):
+                raise ValueError("Previous AI index identity/commitment differs from manifest")
+            objects = prior_index.get("materialization_blobs", [])
+        elif count:
+            raise ValueError("Previous manifest has materialization objects; supply its exact --previous-ai-index JSON")
+        else:
+            objects = []
+    else:
+        objects = document.get("materialization_objects")
+    if not isinstance(objects, list) or len(objects) != count:
+        raise ValueError("Materialization inventory differs from observed count")
+    ordered = [files[p] for p in sorted(files, key=lambda x: x.encode("utf-8"))]
+    projection = {
+        "format": profile, "slug": slug, "state_ref": state_ref, "state_logical_commitment": commitment,
+        "entrypoint": entrypoint, "files": ordered, "materialization_objects": objects,
+    }
+    if "sha256:" + hashlib.sha256(canonicalize(projection).encode("utf-8")).hexdigest() != surface_digest:
+        raise ValueError("Observed surface digest differs from its projection inventory")
+    endpoint = {
+        # No direct Git object verification in the local Kit; do not attach
+        # even an operator-asserted commit to an offline draft.
+        "commit": None, "profile": profile, "surface_digest": surface_digest,
+        "state_logical_commitment": commitment, "files": ordered,
+    }
+    return slug, state_ref, endpoint, files
+
+
+def _check_publication_continuity(previous: dict, candidate: dict, *, repository: str | None = None,
+                                  previous_ai_index: Path | None = None) -> dict:
+    """Create a prospective continuity observation only; never approve migration."""
+    if repository is not None and (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", repository) or
+                                   any(part in (".", "..") for part in repository.split("/"))):
+        raise ValueError("Repository context must be owner/repo or omitted")
+    slug, state_ref, old, old_files = _continuity_endpoint(
+        previous, previous=True, previous_ai_index=previous_ai_index)
+    new_slug, new_ref, new, new_files = _continuity_endpoint(candidate, previous=False)
+    if (new_slug, new_ref) != (slug, state_ref):
+        raise ValueError("Identity drift: state_ref or slug differs from previous publication; do not update")
+    added = sorted(new_files.keys() - old_files.keys())
+    retired = sorted(old_files.keys() - new_files.keys())
+    modified = sorted(p for p in old_files.keys() & new_files.keys() if old_files[p] != new_files[p])
+    needs_review = old["profile"] != new["profile"] or bool(retired)
+    status = (
+        "REVIEW_REQUIRED" if needs_review else
+        "UNCHANGED" if not (added or modified or retired) and old == new else
+        "CONTINUITY_OK"
+    )
+    return {
+        "format": PUBLICATION_CONTINUITY_FORMAT,
+        "repository": repository,
+        "slug": slug,
+        "state_ref": state_ref,
+        "previous": old,
+        "candidate": new,
+        "changes": {"added": added, "modified": modified, "retired": retired},
+        "status": status,
+        "requires_independent_authorization": needs_review,
+        "qualification_established": False,
+        "publication_authorized": False,
+    }
+
+
+def cmd_check_publication_continuity(args):
+    try:
+        previous = _continuity_read_json(Path(args.previous_manifest))
+        candidate = _github_read_surface(Path(args.path).resolve())
+        report = _check_publication_continuity(
+            previous, candidate, repository=args.repository,
+            previous_ai_index=Path(args.previous_ai_index) if args.previous_ai_index else None)
+    except (ValueError, OSError, TypeError, KeyError, OverflowError) as exc:
+        print(f"ERROR: continuity observation unavailable: {exc}", file=sys.stderr)
+        raise SystemExit(2)
+    print(json.dumps(report, ensure_ascii=False, indent=None if args.compact else 2))
+    if report["status"] == "REVIEW_REQUIRED":
+        raise SystemExit(3)
+
+
 def _portable_capsule_paths(root: Path):
     # Use the same exact reader projection as GitHub, plus the local workspace envelope
     # needed by offline tooling. This keeps pack-ai and GitHub traversal aligned.
@@ -3415,6 +3627,13 @@ def build_parser():
     s = sub.add_parser("status", help="print concise workspace status"); s.add_argument("path"); s.set_defaults(func=cmd_status)
     s = sub.add_parser("inspect", help="emit read-only machine JSON for Manager/Kompiler/Setup interop"); s.add_argument("path"); s.add_argument("--compact", action="store_true"); s.set_defaults(func=cmd_inspect)
     s = sub.add_parser("read-surface", help="emit the exact derived GitHub/AI read surface for Manager sync"); s.add_argument("path"); s.add_argument("--compact", action="store_true"); s.add_argument("--require-ready", action="store_true"); s.set_defaults(func=cmd_read_surface)
+    s = sub.add_parser("check-publication-continuity", help="compare an observed hosted sync manifest against the actual local derived read surface; block profile changes and file retirement")
+    s.add_argument("path")
+    s.add_argument("--previous-manifest", required=True)
+    s.add_argument("--previous-ai-index", help="exact previously hosted ai/INDEX.json when the prior manifest has materialization objects")
+    s.add_argument("--repository", help="optional owner/repo context; not verified by Local Kit")
+    s.add_argument("--compact", action="store_true")
+    s.set_defaults(func=cmd_check_publication_continuity)
     s = sub.add_parser("build-v9", help="build deterministic v9 Logical Artifacts + State Snapshot candidate"); s.add_argument("path"); s.add_argument("--with-ai", action="store_true", help="also rebuild the optional derived AI read layer"); s.set_defaults(func=cmd_build_v9)
     s = sub.add_parser("publish-v9", help="publish current v9 build as an immutable local release"); s.add_argument("path"); s.set_defaults(func=cmd_publish_v9)
     s = sub.add_parser("activate-v9", help="atomically advance a local activation channel to a published state"); s.add_argument("path"); s.add_argument("--channel", default="current"); s.add_argument("--digest"); s.add_argument("--blob-digest"); s.set_defaults(func=cmd_activate_v9)

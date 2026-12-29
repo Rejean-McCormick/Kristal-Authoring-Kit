@@ -39,6 +39,7 @@ if missing:raise SystemExit(f'Broken local Markdown links: {missing}')
 # Unit tests. Run in small isolated batches; this catches hidden process/global-state
 # coupling and avoids long-lived subprocess accumulation on constrained runners.
 TEST_BATCHES = [
+    ['tests.test_publication_continuity'],
     [
         'tests.test_tools.ToolTests.test_build_v9_does_not_generate_ai_by_default',
         'tests.test_tools.ToolTests.test_build_v9_logical_and_state_commitments',
