@@ -537,6 +537,32 @@ role = "collection"
         self.assertFalse(any(n.startswith(prefix + "build/") for n in names))
 
 
+    def test_read_surface_rejects_inconsistent_navigation_metadata(self):
+        self.init()
+        self.add_json_artifact()
+        self.assertEqual(self.run_cli("build-v9", self.ws).returncode, 0)
+        self.assertEqual(self.run_cli("build-ai", self.ws).returncode, 0)
+        self.assertTrue(kt._github_read_surface(self.ws)["ready"])
+        for path, key, value in (
+            ("kristal.workspace.json", "slug", "demo\\invalid"),
+            ("ai/INDEX.json", "state_ref", "urn:other"),
+            ("ai/INDEX.json", "state_logical_commitment", {}),
+            ("AI_MANIFEST.json", "read_order", ["docs/absent.md"]),
+            ("AI_MANIFEST.json", "read_order", ["docs/absent/"]),
+        ):
+            with self.subTest(path=path, key=key):
+                target = self.ws / path
+                original = target.read_bytes()
+                try:
+                    content = json.loads(original)
+                    content[key] = value
+                    target.write_text(json.dumps(content), encoding="utf-8")
+                    result = self.run_cli("read-surface", self.ws, "--compact", "--require-ready")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(json.loads(result.stdout)["ready"])
+                finally:
+                    target.write_bytes(original)
+
     def test_read_surface_is_exact_machine_projection_and_detects_staleness(self):
         self.init(); self.add_json_artifact()
         self.assertEqual(self.run_cli("build-v9", self.ws).returncode, 0)

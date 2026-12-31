@@ -2316,6 +2316,9 @@ def _check_portable_ai(root: Path) -> list[str]:
     if index_path.is_file():
         try:
             index = read_json(index_path)
+            for key in ("state_ref", "state_logical_commitment"):
+                if index.get(key) != manifest.get(key):
+                    errors.append(f"AI index {key} differs from the AI manifest")
             indexed_files = index.get("files", [])
             if not isinstance(indexed_files, list):
                 errors.append("AI index files must be an array")
@@ -2359,6 +2362,8 @@ def _check_portable_ai(root: Path) -> list[str]:
             actual = state_commitment(state)
             if state.get("logical_commitment") != actual:
                 errors.append("Portable state snapshot has an invalid Logical Commitment")
+            if not state.get("state_ref") or manifest.get("state_ref") != state["state_ref"]:
+                errors.append("AI manifest state_ref differs from the portable State Snapshot")
             if manifest.get("state_logical_commitment") != actual:
                 errors.append("AI manifest is not bound to the portable State Snapshot commitment")
         except Exception as exc:
@@ -2393,6 +2398,8 @@ def _github_read_surface(root: Path) -> dict:
     format_id = "kristal.github-private-read-surface/1.0" if limited else GITHUB_READ_SURFACE_FORMAT
     entrypoint = "README.md" if limited else "AI_START_HERE.md"
     errors = [] if limited else (_check_portable_ai(root) if (root / "AI_MANIFEST.json").is_file() else ["Portable AI read layer is missing; run build-ai first"])
+    if slug in (".", "..") or "/" in slug or "\\" in slug:
+        errors.append("Read surface slug must be a single directory name")
     state_snapshot_rel = None
     state_snapshot = None
     if limited:
@@ -2503,6 +2510,16 @@ def _github_read_surface(root: Path) -> dict:
     except Exception as exc:
         errors.append(f"Unable to read AI navigation metadata: {exc}")
 
+    if not limited and isinstance(manifest, dict):
+        read_order = manifest.get("read_order")
+        if not isinstance(read_order, list) or not read_order:
+            errors.append("AI manifest read_order must be a nonempty list")
+        else:
+            for rel in read_order:
+                if not isinstance(rel, str) or not (
+                    rel in files or (rel.endswith("/") and any(path.startswith(rel) for path in files))
+                ):
+                    errors.append(f"AI manifest read_order references an undeclared path: {rel!r}")
     ordered = [files[k] for k in sorted(files, key=lambda x: x.encode("utf-8"))]
     materialization_objects = list((index or {}).get("materialization_blobs") or [])
     state_ref = state_snapshot["state_ref"] if limited and state_snapshot else (manifest or {}).get("state_ref")

@@ -40,6 +40,7 @@ if missing:raise SystemExit(f'Broken local Markdown links: {missing}')
 # coupling and avoids long-lived subprocess accumulation on constrained runners.
 TEST_BATCHES = [
     ['tests.test_publication_continuity'],
+    ['tests.test_tools.ToolTests.test_read_surface_rejects_inconsistent_navigation_metadata'],
     [
         'tests.test_tools.ToolTests.test_build_v9_does_not_generate_ai_by_default',
         'tests.test_tools.ToolTests.test_build_v9_logical_and_state_commitments',

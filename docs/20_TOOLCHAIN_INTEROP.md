@@ -10,6 +10,11 @@ python tools/kristal.py read-surface <workspace> --compact --require-ready
 - `inspect` remains `kristal.local-inspection/1.0`, a local status and file-location discovery aid.
 - `read-surface` remains `kristal.github-read-surface/1.0`, the **exact, verified** list of reader files, file roles, media types, byte counts and SHA-256 values. `surface_digest` is an operational fingerprint, never a semantic commitment.
 
+The projection checks the workspace slug, the state reference and commitment
+in the portable index and manifest, and every target in the manifest read order.
+An ordered directory must contain at least one declared file. A failed check
+prevents a ready projection and makes `--require-ready` exit unsuccessfully.
+
 ## State discovery precedence
 
 1. `state/state-snapshot.json` (explicit export).
