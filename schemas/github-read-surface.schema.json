@@ -1,7 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:kristal:github-read-surface:1.0",
-  "title": "Kristal GitHub AI Read Surface",
+  "$id": "urn:kristal:authoring-kit:github-read-surface:1.0",
+  "title": "Kristal Authoring Kit GitHub AI Read Surface",
+  "$comment": "Producer profile for kristal.github-read-surface/1.0. The normative hosting profile is urn:kristal:github-read-surface:1.0.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -29,7 +30,8 @@
     },
     "slug": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^[^/\\\\]+$"
     },
     "target_root": {
       "type": "string",
@@ -45,9 +47,17 @@
       ]
     },
     "state_logical_commitment": {
-      "type": [
-        "object",
-        "null"
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["profile", "digest"],
+          "properties": {
+            "profile": {"type": "string", "minLength": 1},
+            "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+          }
+        },
+        {"type": "null"}
       ]
     },
     "ready": {
@@ -86,7 +96,8 @@
         "properties": {
           "path": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\).+$"
           },
           "role": {
             "type": "string",

@@ -2343,6 +2343,9 @@ def _check_portable_ai(root: Path) -> list[str]:
                 expected_role = "state_snapshot" if rel == "state/state-snapshot.json" else _portable_role(rel)
                 if item.get("role") != expected_role:
                     errors.append(f"AI index role mismatch: {rel}")
+                media_type = item.get("media_type")
+                if not isinstance(media_type, str) or not media_type.strip():
+                    errors.append(f"AI index media_type missing or invalid: {rel}")
                 if item.get("size") != target.stat().st_size:
                     errors.append(f"AI index size mismatch: {rel}")
                 if item.get("sha256") != "sha256:" + hash_file(target):
@@ -2362,7 +2365,8 @@ def _check_portable_ai(root: Path) -> list[str]:
             actual = state_commitment(state)
             if state.get("logical_commitment") != actual:
                 errors.append("Portable state snapshot has an invalid Logical Commitment")
-            if not state.get("state_ref") or manifest.get("state_ref") != state["state_ref"]:
+            state_ref = state.get("state_ref")
+            if not isinstance(state_ref, str) or not state_ref or manifest.get("state_ref") != state_ref:
                 errors.append("AI manifest state_ref differs from the portable State Snapshot")
             if manifest.get("state_logical_commitment") != actual:
                 errors.append("AI manifest is not bound to the portable State Snapshot commitment")
@@ -2521,7 +2525,12 @@ def _github_read_surface(root: Path) -> dict:
                 ):
                     errors.append(f"AI manifest read_order references an undeclared path: {rel!r}")
     ordered = [files[k] for k in sorted(files, key=lambda x: x.encode("utf-8"))]
-    materialization_objects = list((index or {}).get("materialization_blobs") or [])
+    materialization_objects = (index or {}).get("materialization_blobs", [])
+    if not isinstance(materialization_objects, list) or not all(
+        isinstance(item, dict) for item in materialization_objects
+    ):
+        errors.append("AI index materialization_blobs must be an array of objects")
+        materialization_objects = []
     state_ref = state_snapshot["state_ref"] if limited and state_snapshot else (manifest or {}).get("state_ref")
     commitment = state_snapshot["logical_commitment"] if limited and state_snapshot else (manifest or {}).get("state_logical_commitment")
     projection = {

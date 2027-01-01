@@ -20,6 +20,8 @@ These schemas describe **authoring envelopes and derived readers**. They are not
 | `kristal-materialization-manifest.schema.json` | Local copy of the v9 Materialization Manifest schema |
 | `kristal-v9-capabilities.schema.json` | Local copy of v9 physical representation capabilities |
 
+The full read surface uses the Kit producer schema `urn:kristal:authoring-kit:github-read-surface:1.0` and the Framework hosting schema `urn:kristal:github-read-surface:1.0`. The Kit additionally requires media types. The wire format remains `kristal.github-read-surface/1.0`. Run `python scripts/check_read_surface_contract.py --framework ../Kristal-Framework` with jsonschema installed to exercise both pinned profiles on a fresh local candidate and reject invalid variants. The private limited reader keeps its independent schema.
+
 **Important:** a read-surface file-list digest, a Git SHA and a transport Blob Digest are not a v9 Logical/State Commitment. `ai/` and collection indexes are derived. A valid schema or SHA-256 does not independently qualify domain truth or authorize public upload.
 
 - `kristal-discovery-audit.schema.json`: transient read-only compatibility diagnostic

@@ -547,6 +547,7 @@ role = "collection"
             ("kristal.workspace.json", "slug", "demo\\invalid"),
             ("ai/INDEX.json", "state_ref", "urn:other"),
             ("ai/INDEX.json", "state_logical_commitment", {}),
+            ("ai/INDEX.json", "materialization_blobs", ["invalid"]),
             ("AI_MANIFEST.json", "read_order", ["docs/absent.md"]),
             ("AI_MANIFEST.json", "read_order", ["docs/absent/"]),
         ):
@@ -562,6 +563,14 @@ role = "collection"
                     self.assertFalse(json.loads(result.stdout)["ready"])
                 finally:
                     target.write_bytes(original)
+
+        target = self.ws / "ai/INDEX.json"
+        index = json.loads(target.read_bytes())
+        del index["files"][0]["media_type"]
+        target.write_text(json.dumps(index), encoding="utf-8")
+        result = self.run_cli("read-surface", self.ws, "--compact", "--require-ready")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(json.loads(result.stdout)["ready"])
 
     def test_read_surface_is_exact_machine_projection_and_detects_staleness(self):
         self.init(); self.add_json_artifact()
